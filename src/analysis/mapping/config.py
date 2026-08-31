@@ -10,7 +10,7 @@ from analysis.mapping.active_incident_map import ActiveFirePerimeterPipeline
 from data.clients.gfs_client import GFSClient, GFS
 from data.clients.rrfs_client import RRFSClient, RRFS
 from data.clients.rrfs_client_para import RRFSClientParallel
-from utils.constants import CACHE_BASE_DIR
+from utils.constants import CACHE_BASE_DIR, get_repo_root
 
 def make_n_len_str(value, n=2):
     return f"%0{n}d" % (int(value),)
@@ -55,6 +55,7 @@ active_fire_fname = 'fire_pipeline_manifest.csv'
 can_frp_fname = 'fire_predictions_timeseries.csv'
 snd_cache_fn = "sounding_pipeline_cache.db"
 pft_fname = "pft_data.csv"
+inspyre_icon_path = f"{get_repo_root()}/src/utils/inspyre_icon.png"
 
 os.makedirs(today_dir, exist_ok=True)
 os.makedirs(current_dir, exist_ok=True)
