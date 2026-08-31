@@ -21,7 +21,7 @@ import tqdm
 from analysis.mapping_utils import add_local_png_favicon
 import analysis.mapping.config as config
 from analysis.mapping.timeslider_choropleth_utc import TimeSliderChoropleth as TimeSliderChoroplethUTC
-
+from utils.constants import CARTOPY_API_KEY
 
 def _worker_render_single_plot_frp(fire_key, frp_csv_path):
     matplotlib.use('Agg')
@@ -306,7 +306,26 @@ class FireMapBase(ABC):
         fire_manifest_df = pd.read_csv(manifest_path)
         pft_df = pd.read_csv(pft_path)
 
-        m = folium.Map(location=[45, -100], zoom_start=4, tiles="CartoDB positron")
+        m = folium.Map(location=[45, -100], zoom_start=4, tiles=None)
+
+        carto_positron_url = f"https://{{s}}.basemaps.cartocdn.com/light_all/{{z}}/{{x}}/{{y}}{{r}}.png?api_key={CARTOPY_API_KEY}"
+        folium.TileLayer(
+            tiles=carto_positron_url,
+            attr='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            name="CartoDB Positron (Base)",
+            overlay=False,
+            control=True
+        ).add_to(m)
+
+        # Base Layer 2: Secure CartoDB Dark Matter with API Key parameter
+        carto_dark_url = f"https://{{s}}.basemaps.cartocdn.com/dark_all/{{z}}/{{x}}/{{y}}{{r}}.png?api_key={CARTOPY_API_KEY}"
+        folium.TileLayer(
+            tiles=carto_dark_url,
+            attr='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            name="CartoDB Dark Matter (Base)",
+            overlay=False,
+            control=True
+        ).add_to(m)
 
         # Base Layer 1: Esri Satellite
         esri_satellite_url = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"

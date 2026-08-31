@@ -18,3 +18,4 @@ src/data/clients/*.key
 */*/*/*cache*
 !src/analysis/mapping/signal_cache.py
 !src/utils/*_clean.png
+!.env

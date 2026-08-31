@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import subprocess
+from dotenv import load_dotenv
 
 def get_repo_root() -> Path:
     """
@@ -26,6 +27,8 @@ dry_run_names = ['Wiley Flat', 'Fish Creek', 'Magruder Ridge', 'Line', 'Flat Top
 dry_run_date = "09-08-2024"
 dry_run_map = {cp: name for cp, name in zip(dry_run_cps, dry_run_names)}
 
+load_dotenv(dotenv_path = os.path.join(get_repo_root(), '.env'))
+CARTOPY_API_KEY = os.getenv("CARTO_API_KEY")
 
 DATA_BASE = os.path.join("/data",f"{os.environ['USER']}")
 if not os.path.exists(DATA_BASE):
