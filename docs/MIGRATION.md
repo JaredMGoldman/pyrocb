@@ -9,7 +9,9 @@ history; many newer ones were never committed.
 | ERA5 PFT/HDW batch runs | `pyrocb.era5.run`, `pyrocb era5` |
 | `run_*.sh`, supervisors, watchdogs | `pyrocb.run_days`: retries, resumes, bounded memory |
 | `analysis/mapping/active_incident_map*.py` | `pyrocb.active_fires`, `pyrocb.incidents` |
-| `analysis/mapping/run_dashboard.py`, `timeslider_choropleth_utc.py`, `fire_map_base.py` | `pyrocb.fire_map`, `examples/fires_today.py` |
+| `analysis/mapping/run_dashboard.py`, `config.py`, `copy_util.py` | `pyrocb map`, `pyrocb.make_dashboard`; settings are now options |
+| `analysis/mapping/fire_map_base.py`, `timeslider_choropleth_utc.py`, `mapping_utils.py` | `pyrocb.fire_map` |
+| `analysis/realtime_pft/` | `pyrocb map --realtime` |
 | `analysis/mapping/canadian_frp_prediction.py` | client `firesmoke`, `pyrocb.analysis.frp.forecast_frp` |
 | `data/clients/*_client.py` | `pyrocb.open_client(name)` |
 | `data/clients/rrfs_a_inspyre_client.py` | client `rrfs_local`; pass hand-picked files as `overrides` |
@@ -31,9 +33,12 @@ history; many newer ones were never committed.
   results exactly, set `PYROCB_ELEVATION_FILE` to the old `etopo2022_na_30s.npz`.
 - **Active fires on past dates.** US reports that were never closed used to count as burning for years. They now count
   for 60 days after discovery (`pyrocb.incidents.MAX_OPEN_DAYS`).
+- **PFT layer of the fire map.** It is an image that follows the model grid. The old one was interpolated to larger cells.
+- **PFT in the popups of the daily map** uses the fire's own elevation and every model cell near it, like all fire PFT in
+  this package. The old popups averaged the values of the map layer.
 - **Late GFS runs.** Runs that NCEI does not have yet are now taken from NOAA's copy on AWS (the same data).
 
 ## Left out
 
-Profiling and one-off test scripts, progress e-mails, the upload step of the dashboard, superseded versions of scripts, and the
+Profiling and one-off test scripts, progress e-mails, superseded versions of scripts, and the
 figure script of a proposal. Research scripts for work in progress are not included either. Credentials are never read from the repository.

@@ -22,7 +22,7 @@ from .cache import SoundingCache
 from .fires import Fire
 from .parallel import bounded_map
 from .plumes import _ENGINES, MOISTURE_RATIO, PFT_VARIABLES, PLUME_TOP_TEMPERATURES, free_convection_height, iter_soundings
-from .soundings import Columns, to_columns
+from .soundings import Columns, standardize, to_columns
 
 __all__ = ["fire_pft", "fire_pft_batch", "FireJob", "COLUMNS"]
 
@@ -73,11 +73,25 @@ def _soundings_near(source, footprint, start, end):
                 yield time, sounding
 
 
+def _near_fires(ds, footprints) -> np.ndarray:
+    """Which grid cells lie in the bounding box of a footprint, so that the others are never copied."""
+    lat, lon = ds["latitude"], ds["longitude"]
+    if lat.ndim == 1 and lat.dims != lon.dims:
+        lon, lat = np.meshgrid(lon.values, lat.values)
+    lat, lon = np.atleast_1d(np.asarray(lat)), np.atleast_1d(np.asarray(lon))
+    near = np.zeros(lat.shape, bool)
+    for footprint in footprints:
+        west, south, east, north = footprint.bounds
+        near |= (lat >= south) & (lat <= north) & (lon >= west) & (lon <= east)
+    return near
+
+
 def _fire_task(task):
     job, fire, elevation, source, temps, padding, moisture_ratio, engine, start, end = task
     kernel = _ENGINES[engine]
     rows = []
-    for time, sounding in _soundings_near(source, fire.footprint(padding), start, end):
+    footprint = None if isinstance(source, Columns) else fire.footprint(padding)
+    for time, sounding in _soundings_near(source, footprint, start, end):
         for top in temps:
             result = kernel(sounding, moisture_ratio=moisture_ratio, fire_elevation=elevation, MAX_PLUME_TOP_T=top)
             values = [np.nan] * len(PFT_VARIABLES) if result is None else \
@@ -86,25 +100,36 @@ def _fire_task(task):
     return job, _average(fire, elevation, rows)
 
 
-def _tasks(jobs, state, temps, padding, moisture_ratio, engine):
+def _on_land(columns: Columns) -> Columns:
+    from .elevation import get_elevation
+    return columns.select(get_elevation(columns.lat, columns.lon, outside=np.nan) > 0) if len(columns) else columns
+
+
+def _tasks(jobs, state, temps, padding, moisture_ratio, engine, land_only):
     """One task per fire. Workers read their own soundings from the caches, so no records pass
     through this process. Elevations are looked up here, so only this process loads that grid."""
     for k, job in enumerate(jobs):
         state[k] = job
         columns = times = None
         if isinstance(job.source, (xr.Dataset, Columns)):
-            columns = job.source if isinstance(job.source, Columns) else to_columns(job.source)
+            footprints = [fire.footprint(padding) for fire in job.fires]
+            columns = job.source
+            if isinstance(columns, xr.Dataset):
+                columns = standardize(columns)
+                columns = to_columns(columns, _near_fires(columns, footprints))
+            if land_only:
+                columns = _on_land(columns)
             points = shapely.points(columns.lon, columns.lat)
             times = _time_mask(columns.time, job.start, job.end)
         else:
             caches = job.source if isinstance(job.source, (list, tuple)) else [job.source]
             paths = [getattr(c, "path", c) for c in caches]
         tasks = []
-        for fire in job.fires:
+        for n, fire in enumerate(job.fires):
             if columns is None:
                 source = paths
             else:
-                inside = shapely.intersects(fire.footprint(padding), points)
+                inside = shapely.intersects(footprints[n], points)
                 if not inside.any():
                     continue
                 part = columns.select(inside)
@@ -136,16 +161,20 @@ def _run(item):
 
 def fire_pft_batch(jobs: Iterable[FireJob], *, plume_top_temperatures=PLUME_TOP_TEMPERATURES,
                    padding: float = 0.3, moisture_ratio: float = MOISTURE_RATIO, workers: int | None = None,
-                   engine: str = "fast", pool=None, progress: bool = False) -> Iterator[tuple[FireJob, pd.DataFrame]]:
+                   engine: str = "fast", land_only: bool = False, pool=None,
+                   progress: bool = False) -> Iterator[tuple[FireJob, pd.DataFrame]]:
     """Fire PFT for many days, yielding ``(job, table)`` as each day finishes.
 
     All days share one pool, so workers never sit idle while the last large fire of a day
     completes. ``jobs`` may be a generator: a day is only prepared once workers are free.
+
+    ``land_only`` leaves out soundings over the sea (ETOPO at or below 0 m), which would otherwise count towards coastal
+    fires. It applies to datasets; a :class:`SoundingCache` is used as it is.
     """
     temps = tuple(float(t) for t in plume_top_temperatures)
     state: dict[int, FireJob] = {}
     parts: dict[int, list] = {}
-    results = bounded_map(_run, _tasks(jobs, state, temps, padding, moisture_ratio, engine),
+    results = bounded_map(_run, _tasks(jobs, state, temps, padding, moisture_ratio, engine, land_only),
                           workers=workers, pool=pool, progress="fires" if progress else None)
     for k, table in results:
         job = state[k]
@@ -176,11 +205,13 @@ def fire_pft(source, fires: list[Fire], *, start=None, end=None, **options) -> p
         Only use valid times with ``start <= time < end``.
     options
         ``plume_top_temperatures``, ``padding`` (degrees), ``moisture_ratio``, ``workers``,
-        ``engine``, ``pool`` and ``progress``, as for :func:`fire_pft_batch`.
+        ``engine``, ``land_only``, ``pool`` and ``progress``, as for :func:`fire_pft_batch`.
 
     Returns
     -------
     DataFrame with one row per fire, time and plume-top temperature; columns :data:`COLUMNS`.
     """
+    if not fires:
+        return pd.DataFrame(columns=COLUMNS)
     _, table = next(iter(fire_pft_batch([FireJob(source, list(fires), start=start, end=end)], **options)))
     return table

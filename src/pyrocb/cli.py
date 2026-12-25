@@ -63,6 +63,18 @@ def _fire_pft(args):
         print(f"map: {args.map}")
 
 
+def _map(args):
+    from .dashboard import NORTH_AMERICA, make_dashboard
+    from .fires import read_manifest
+    hours, step = args.hours or (10 if args.realtime else 72), args.step or (1 if args.realtime else 2)
+    page = make_dashboard(args.out, client=args.model, run=args.run_time, hours=hours, step=step,
+                          bbox=args.bbox or NORTH_AMERICA, fires=read_manifest(args.fires) if args.fires else None,
+                          grid=not args.realtime, grid_coarsen=args.coarsen, clouds=args.realtime,
+                          plume_top_temperatures=args.plume_tops, icon=args.icon, publish_to=args.publish,
+                          workers=args.workers)
+    print(f"map: {page}")
+
+
 def _point(args):
     from .aggregate import fire_pft
     from .clients import open_client
@@ -124,6 +136,20 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--mat", action="store_true", help="also write a MATLAB .mat file")
     s.add_argument("-o", "--out", default="fire_pft.csv")
     common(s)
+
+    s = add("map", _map, "interactive map of PFT at the fires burning now, from the newest forecast")
+    s.add_argument("--realtime", action="store_true",
+                   help="only the next 10 hours, hourly, with current clouds and without the PFT layer")
+    s.add_argument("--run", dest="run_time", metavar="TIME", help="start of the model run, UTC; default: the newest")
+    s.add_argument("--hours", type=int, help="forecast length (72; with --realtime 10)")
+    s.add_argument("--step", type=int, help="hours between forecast steps (2; with --realtime 1; gfs needs 3)")
+    s.add_argument("--model", default="rrfs", help="rrfs or gfs; others need --run")
+    s.add_argument("--fires", help="manifest CSV; default: the incident feeds")
+    s.add_argument("--icon", help="image for the browser tab")
+    s.add_argument("--publish", metavar="TARGET", help="also copy the page to a folder or user@host:/folder")
+    s.add_argument("-o", "--out", default="fire_maps", help="output directory; one folder per run")
+    common(s)
+    s.set_defaults(coarsen=2)
 
     s = add("point", _point, "PFT at one place and time")
     s.add_argument("lat", type=float)

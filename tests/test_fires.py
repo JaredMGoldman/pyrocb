@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+import shapely
 
 import pyrocb
 
@@ -50,3 +51,26 @@ def test_reports_that_were_never_closed_expire():
     from pyrocb.incidents import _burning_on
     query = _burning_on("2024-07-25")
     assert "FireDiscoveryDateTime > timestamp '2024-05-26" in query and "ContainmentDateTime IS NOT NULL" in query
+
+
+def test_match_points_equals_checking_every_point():
+    from pyrocb.clients.base import match_points
+    rng = np.random.default_rng(3)
+    lat, lon = rng.uniform(38, 44, 20000), rng.uniform(-124, -118, 20000)
+    lat[::500] = np.nan
+    fires = [pyrocb.Fire.from_point(str(k), a, o, radius_km=r)
+             for k, (a, o, r) in enumerate([(40.0, -120.0, 5), (40.05, -120.02, 30), (43.99, -118.01, 20), (10, 10, 9)])]
+    found = {fire.id: index.tolist() for fire, index in match_points(fires, lat, lon)}
+    expected = {f.id: np.flatnonzero(shapely.contains_xy(f.geometry, lon, lat)).tolist() for f in fires}
+    assert found == {k: v for k, v in expected.items() if v}
+
+
+def test_soundings_over_the_sea_can_be_left_out(grid, monkeypatch):
+    fire = pyrocb.Fire.from_point("Coast", 41, -120.5, elevation=900.0)
+    monkeypatch.setattr("pyrocb.elevation.get_elevation",
+                        lambda lat, lon, outside=None: np.where(np.asarray(lon) < -120.5, -50.0, 200.0))
+    options = dict(workers=1, padding=0.6)
+    land = pyrocb.fire_pft(grid, [fire], land_only=True, **options)
+    expected = pyrocb.fire_pft(grid.sel(longitude=[-120.0]), [fire], **options)
+    pd.testing.assert_frame_equal(land, expected)
+    assert not np.allclose(land.pft, pyrocb.fire_pft(grid, [fire], **options).pft)

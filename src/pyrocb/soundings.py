@@ -72,7 +72,8 @@ def standardize(ds: xr.Dataset) -> xr.Dataset:
         ds = ds.rename({level: "level"})
     if ds["level"].attrs.get("units") in ("Pa", "pascals") or float(ds["level"].max()) > 2000:
         ds = ds.assign_coords(level=ds["level"] / 100.0)
-    ds = ds.sortby("level", ascending=False)
+    if not bool((np.diff(ds["level"].values) < 0).all()):  # sorting copies everything, so only if needed
+        ds = ds.sortby("level", ascending=False)
 
     ds = ds.rename({k: v for k, v in (("lat", "latitude"), ("lon", "longitude")) if k in ds.variables})
     lon = ds["longitude"]
@@ -163,15 +164,17 @@ def to_columns(ds: xr.Dataset, mask=None) -> Columns:
     shape = tuple(ds.sizes[d] for d in dims)
     flat = {v: ds[v].transpose("time", "level", *dims).values.reshape(ds.sizes["time"], ds.sizes["level"], -1)
             for v in VARIABLES}
-    keep = np.isfinite(flat["gh"]).any(axis=(0, 1)) & np.isfinite(flat["t"]).any(axis=(0, 1))
+    index = np.arange(flat["t"].shape[2])
     if mask is not None:
         mask = np.asarray(mask, bool)
         if mask.shape != shape:
             raise ValueError(f"mask has shape {mask.shape}, grid has {shape}")
-        keep &= mask.ravel()
-    index = np.flatnonzero(keep)
+        index = np.flatnonzero(mask)
+        flat = {v: a[:, :, index] for v, a in flat.items()}
+    keep = np.isfinite(flat["gh"]).any(axis=(0, 1)) & np.isfinite(flat["t"]).any(axis=(0, 1))
+    index = index[keep]
     return Columns(
-        fields={v: np.ascontiguousarray(a[:, :, index].transpose(2, 0, 1)) for v, a in flat.items()},
+        fields={v: np.ascontiguousarray((a if keep.all() else a[:, :, keep]).transpose(2, 0, 1)) for v, a in flat.items()},
         lat=lat2.ravel()[index].astype(float), lon=lon2.ravel()[index].astype(float),
         time=ds["time"].values.astype("datetime64[ns]"), level=ds["level"].values.astype(float),
         grid_dims=dims, grid_shape=shape, grid_index=index,

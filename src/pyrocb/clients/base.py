@@ -88,6 +88,17 @@ class ModelClient(Client):
         """Download (or find) the GRIB file of one run and forecast step."""
         raise NotImplementedError
 
+    def available(self, time, lead_hours: int = 0) -> bool:
+        """Whether a run has been published up to this forecast step (models with a ``recent_file`` address)."""
+        r = self.session.head(self.recent_file(_utc(time), int(lead_hours)), timeout=30)
+        if r.status_code not in (403, 404):
+            r.raise_for_status()
+        return r.status_code == 200
+
+    def recent_file(self, time: pd.Timestamp, lead_hours: int) -> str:
+        """Address of a file of a current run."""
+        raise NotImplementedError(f"{self.name} cannot look up its newest run; give the time of the run")
+
     def _process(self, ds: xr.Dataset, bbox, n: int) -> xr.Dataset:
         ds = standardize(ds)
         return coarsen(crop(ds, bbox) if bbox else ds, n)
@@ -213,12 +224,25 @@ def bounds_of(fires, pad: float = 0.1) -> tuple:
     return b[:, 0].min() - pad, b[:, 1].min() - pad, b[:, 2].max() + pad, b[:, 3].max() + pad
 
 
+def _near(fires, lat, lon) -> np.ndarray:
+    """Indices of the points in the 0.1 degree boxes that the fires' bounding boxes touch."""
+    def box(degrees, offset, n):
+        return np.clip(np.floor((degrees + offset) * 10), 0, n - 1).astype(int)
+    touched = np.zeros((1800, 3600), bool)
+    for fire in fires:
+        west, south, east, north = fire.geometry.bounds
+        touched[box(south, 90, 1800):box(north, 90, 1800) + 1, box(west, 180, 3600):box(east, 180, 3600) + 1] = True
+    good = np.flatnonzero(np.isfinite(lat) & np.isfinite(lon))
+    return good[touched[box(lat[good], 90, 1800), box(lon[good], 180, 3600)]]
+
+
 def match_points(fires, lat, lon):
     """Yield ``(fire, index array)`` for the points inside each fire's polygon."""
     lat, lon = np.ravel(lat), np.ravel(lon)
-    tree = shapely.STRtree(shapely.points(lon, lat))
+    near = _near(fires, lat, lon)  # satellite grids have millions of cells, almost all far from any fire
+    tree = shapely.STRtree(shapely.points(lon[near], lat[near]))
     for fire in fires:
-        index = np.sort(tree.query(fire.geometry, predicate="contains"))
+        index = near[np.sort(tree.query(fire.geometry, predicate="contains"))]
         if index.size:
             yield fire, index
 

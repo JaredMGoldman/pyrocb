@@ -20,6 +20,7 @@ _API = {
     "open_client": "clients", "list_clients": "clients",
     "fetch_day": "forecast", "ngfs_day": "forecast",
     "plot_map": "plotting", "plot_fire": "plotting", "fire_map": "plotting",
+    "make_dashboard": "dashboard",
     "bounded_map": "parallel", "run_days": "parallel",
 }
 __all__ = [*sorted(_API), "__version__"]

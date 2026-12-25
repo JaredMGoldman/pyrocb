@@ -50,3 +50,11 @@ def test_elevation_from_tiles_equals_direct_lookup(tmp_path, monkeypatch):
         tiles(0.0, 0.0)
     monkeypatch.setenv("PYROCB_ELEVATION_FILE", str(tmp_path / "e.nc"))
     assert pyrocb.get_elevation(la[0], lo[0]) == whole(la[0], lo[0])
+
+
+def test_points_beyond_the_elevation_grid(tmp_path):
+    from pyrocb.elevation import ElevationGrid
+    grid = ElevationGrid([40.0, 41.0], [-121.0, -120.0], np.array([[1.0, 2.0], [3.0, 4.0]]))
+    with pytest.raises(ValueError, match="1 point"):
+        grid([40.0, 50.0], [-121.0, -121.0])
+    assert np.array_equal(grid([40.0, 50.0], [-121.0, -121.0], outside=np.nan), [1.0, np.nan], equal_nan=True)

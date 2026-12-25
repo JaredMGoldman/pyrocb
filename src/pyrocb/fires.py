@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -49,7 +50,7 @@ class Fire:
 
     def footprint(self, padding: float = 0.3) -> BaseGeometry:
         """The polygon widened by ``padding`` degrees; soundings inside it belong to the fire."""
-        return self.geometry.buffer(padding) if padding > 0 else self.geometry
+        return _widen(self.geometry, padding) if padding > 0 else self.geometry
 
     def surface_elevation(self) -> float:
         """``elevation`` if set, else ETOPO at the centroid.
@@ -62,6 +63,11 @@ class Fire:
         from .elevation import get_elevation
         centre = self.geometry.centroid
         return get_elevation(centre.y, centre.x)
+
+
+@lru_cache(maxsize=2048)
+def _widen(geometry, degrees):
+    return geometry.buffer(degrees)  # slow for detailed perimeters, and needed again for every batch of times
 
 
 def circle(lat: float, lon: float, radius_km: float = DEFAULT_RADIUS_KM) -> Polygon:
@@ -142,9 +148,9 @@ def fires_from_ngfs(path, location: str = "centroid", radius_km: float = DEFAULT
 def write_manifest(fires: list[Fire], path) -> Path:
     """Save fires to CSV; :func:`read_manifest` reads them back."""
     from .io import write_table
-    return write_table(pd.DataFrame([{
-        "fire_index_id": f.id, "name": f.name, **f.attributes, "fire_elevation_m": f.elevation,
-        "wkt_geometry": f.geometry.wkt} for f in fires]), path)
+    rows = [{"fire_index_id": f.id, "name": f.name, **f.attributes, "fire_elevation_m": f.elevation,
+             "wkt_geometry": f.geometry.wkt} for f in fires]
+    return write_table(pd.DataFrame(rows, columns=None if rows else ["fire_index_id", "name", "wkt_geometry"]), path)
 
 
 def read_manifest(path) -> list[Fire]:

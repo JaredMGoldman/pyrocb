@@ -75,8 +75,9 @@ def fire_pft_for_day(fires, day, client="gfs", *, bbox=None, margin: float = 1.0
 
     ``bbox`` defaults to a box around the fires plus ``margin`` degrees. With ``cache`` (a path) the
     soundings are also stored in a :class:`pyrocb.SoundingCache` for later use. Other options go to
-    :func:`pyrocb.fire_pft`.
+    :func:`pyrocb.fire_pft`. Soundings over the sea are left out unless ``land_only=False``.
     """
+    options.setdefault("land_only", True)
     start, end = ngfs_day(day)
     if bbox is None:
         from .clients.base import bounds_of

@@ -83,7 +83,7 @@ def plot_fire(table: pd.DataFrame, ax=None, *, frp: pd.DataFrame | None = None, 
     """
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
-    from matplotlib.ticker import FuncFormatter
+    from matplotlib.ticker import FuncFormatter, NullFormatter
     if ax is None:
         ax = plt.subplots(figsize=(6, 3.2), layout="constrained")[1]
     for colour, (top, rows) in zip(_TOP_COLOURS, table.groupby("plume_temp")):
@@ -93,8 +93,10 @@ def plot_fire(table: pd.DataFrame, ax=None, *, frp: pd.DataFrame | None = None, 
         for grey, name in zip(("0.25", "0.6", "0.75"), frp):
             ax.plot(frp.index, frp[name] / 1000, "--", lw=1.2, color=grey, label=name)
     ax.set_yscale("log")
-    for axis_part in (ax.yaxis.set_major_formatter, ax.yaxis.set_minor_formatter):
-        axis_part(FuncFormatter(lambda v, _: f"{v:g}"))
+    low, high = ax.get_ylim()
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    # the steps between powers of ten are only labelled where there is room
+    ax.yaxis.set_minor_formatter(FuncFormatter(lambda v, _: f"{v:g}") if high < 50 * low else NullFormatter())
     ax.tick_params(axis="y", which="minor", labelsize=7)
     ax.set_ylabel("GW")
     ax.grid(True, which="major", color="0.88")
@@ -179,9 +181,32 @@ _PANEL = """
 });</script>"""
 
 
+def _details(fire) -> str:
+    """The lines about a fire at the top of its popup."""
+    a = fire.attributes
+    start, area = pd.to_datetime(a.get("start_date"), errors="coerce"), pd.to_numeric(a.get("area_km2"), errors="coerce")
+    lines = [("ID", fire.id), ("Status", a.get("status")), ("Started", None if pd.isna(start) else f"{start:%Y-%m-%d}"),
+             ("Area", None if pd.isna(area) else f"{area:,.0f} km²" if area >= 10 else f"{area:.1f} km²")]
+    return " &middot; ".join(f"{k}: {html.escape(str(v))}" for k, v in lines if v is not None and not pd.isna(v))
+
+
+def _icon_tag(path) -> str:
+    from PIL import Image
+    image = Image.open(path).convert("RGBA")
+    image.thumbnail((128, 128))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", optimize=True)
+    return f'<link rel="icon" type="image/png" href="data:image/png;base64,{base64.b64encode(buffer.getvalue()).decode()}">'
+
+
+_ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/{}/MapServer/tile/{{z}}/{{y}}/{{x}}"
+_CLOUDS = ("https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/default/"
+           "GoogleMapsCompatible_Level6/{z}/{y}/{x}.png")
+
+
 def fire_map(fires, table: pd.DataFrame, path=None, *, grid: xr.Dataset | None = None, frp: dict | None = None,
-             workers: int | None = None):
-    """Interactive HTML map: click a fire to see its PFT.
+             clouds: bool = False, title: str | None = None, icon=None, workers: int | None = None):
+    """Interactive HTML map: click a fire to see its PFT and details.
 
     Parameters
     ----------
@@ -193,6 +218,12 @@ def fire_map(fires, table: pd.DataFrame, path=None, *, grid: xr.Dataset | None =
         Optional result of :func:`pyrocb.pft_grid`, shown as a layer with a time slider.
     frp
         Optional ``{fire id: table}`` for :func:`plot_fire`, such as observed and forecast FRP.
+    clouds
+        Offer the newest GOES-East infrared image (NASA GIBS) as a layer.
+    title, icon
+        Title of the page, and an image file for the browser tab.
+
+    :func:`pyrocb.make_dashboard` prepares all of this from the newest forecast.
 
     Map tiles and scripts come from the web, so viewing the page needs a connection.
     """
@@ -200,9 +231,19 @@ def fire_map(fires, table: pd.DataFrame, path=None, *, grid: xr.Dataset | None =
     fires, frp = list(fires), frp or {}
     page = folium.Map(location=[45, -110], zoom_start=4, tiles=None)
     folium.TileLayer("OpenStreetMap", name="Streets").add_to(page)
-    folium.TileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    folium.TileLayer(_ESRI.format("World_Imagery"),
                      attr="Tiles &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community",
                      name="Satellite", show=False).add_to(page)
+    folium.TileLayer(_ESRI.format("Reference/World_Boundaries_and_Places"), attr="Boundaries &copy; Esri",
+                     name="Borders and places", overlay=True, show=False).add_to(page)
+    if clouds:
+        folium.TileLayer(_CLOUDS, attr="Clouds: NASA GIBS, NOAA GOES-East", name="Clouds now (GOES infrared)",
+                         overlay=True, show=False, opacity=0.5, max_native_zoom=6).add_to(page)
+    if title:
+        page.get_root().title = title
+        page.get_root().header.add_child(folium.Element(f"<title>{html.escape(title)}</title>"))
+    if icon:
+        page.get_root().header.add_child(folium.Element(_icon_tag(icon)))
     if grid is not None:
         images, bounds = _overlay_images(grid["pft"])
         cmap, norm = _pft_norm()
@@ -220,14 +261,17 @@ def fire_map(fires, table: pd.DataFrame, path=None, *, grid: xr.Dataset | None =
     group = folium.FeatureGroup(name="Fires").add_to(page)
     for fire in fires:
         image = images.get(fire.id)
-        content = f"<b>{html.escape(str(fire.name))}</b><br>" + (
+        content = f"<b>{html.escape(str(fire.name))}</b><br><small>{_details(fire)}</small><br>" + (
             f'<img src="{image}" width="560" alt="PFT through time">' if image else "No soundings for this fire.")
         centre = fire.geometry.centroid
         style = {"color": "#c1121f", "weight": 1.5, "fillOpacity": 0.25}
-        folium.GeoJson(fire.geometry.simplify(0.002).__geo_interface__, style_function=lambda _, s=style: s).add_to(group)
+        one = folium.FeatureGroup(name=str(fire.id), control=False).add_to(group)  # so that both shapes share a popup
+        label = html.escape(str(fire.name))
+        folium.GeoJson(fire.geometry.simplify(0.002).__geo_interface__, style_function=lambda _, s=style: s,
+                       tooltip=label).add_to(one)
         folium.CircleMarker([centre.y, centre.x], radius=4, color="#c1121f", weight=1.5, fill=True, fill_opacity=0.8,
-                            tooltip=html.escape(str(fire.name)),
-                            popup=folium.Popup(content, max_width=600)).add_to(group)
+                            tooltip=label).add_to(one)
+        folium.Popup(content, max_width=600, auto_pan_padding=(56, 12)).add_to(one)
     folium.LayerControl(collapsed=True).add_to(page)
     if fires:
         b = np.array([f.geometry.bounds for f in fires])

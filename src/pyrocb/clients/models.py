@@ -36,8 +36,10 @@ class GFSClient(ModelClient):
         except requests.HTTPError as exc:
             if exc.response.status_code != 404:
                 raise
-        return self.download(f"{self.recent_url}/gfs.{time:%Y%m%d}/{time:%H}/atmos/"
-                             f"gfs.t{time:%H}z.pgrb2.0p50.f{lead_hours:03d}", "raw", name=name)
+        return self.download(self.recent_file(time, lead_hours), "raw", name=name)
+
+    def recent_file(self, time, lead_hours):
+        return f"{self.recent_url}/gfs.{time:%Y%m%d}/{time:%H}/atmos/gfs.t{time:%H}z.pgrb2.0p50.f{lead_hours:03d}"
 
 
 class GFSHistoricalClient(ModelClient):
@@ -109,8 +111,11 @@ class RRFSClient(ModelClient):
         self.base_url, self.resolution = self._PRODUCTS[product]
 
     def raw_file(self, time, lead_hours):
-        name = f"rrfs.t{time:%H}z.prslev.{self.resolution}.f{lead_hours:03d}.na.grib2"
-        return self.download(f"{self.base_url}/rrfs.{time:%Y%m%d}/{time:%H}/{name}", "raw", f"{time:%Y%m%d}")
+        return self.download(self.recent_file(time, lead_hours), "raw", f"{time:%Y%m%d}")
+
+    def recent_file(self, time, lead_hours):
+        return (f"{self.base_url}/rrfs.{time:%Y%m%d}/{time:%H}/"
+                f"rrfs.t{time:%H}z.prslev.{self.resolution}.f{lead_hours:03d}.na.grib2")
 
 
 class RRFSLocalClient(ModelClient):

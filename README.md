@@ -55,6 +55,17 @@ table = fire_pft_for_day(fires, "2026-08-01", client="gfs")        # 06 to 06 UT
 pyrocb.fire_map(fires, table, "map.html")                          # interactive map
 ```
 
+**The fire map as a routine product.** The fires burning now, their observed and predicted power, and PFT from the newest
+forecast, as one web page:
+
+```bash
+pyrocb map -o fire_maps                       # next 72 hours, with a PFT layer and a time slider
+pyrocb map --realtime -o fire_maps_realtime   # next 10 hours, hourly, with current clouds
+```
+
+Add `--publish user@host:/folder` to copy the page to a web server. In Python this is `pyrocb.make_dashboard(...)`. See
+[the guide](docs/guide.md#the-fire-map).
+
 **An ERA5 climatology**, one file per day. An interrupted run continues where it stopped:
 
 ```python
@@ -65,7 +76,7 @@ if __name__ == "__main__":
     era5.run(days, "era5_na", index=("pft", "hdw"), hours=(18, 21), bbox=(-170, 15, -50, 75), coarsen=2, workers=48)
 ```
 
-The same from a shell: `pyrocb clients`, `pyrocb fires`, `pyrocb fire-pft`, `pyrocb point`, `pyrocb era5` (add `--help`).
+The same from a shell: `pyrocb clients`, `pyrocb fires`, `pyrocb fire-pft`, `pyrocb map`, `pyrocb point`, `pyrocb era5` (add `--help`).
 
 [`examples/`](examples) has complete scripts, and [`docs/guide.md`](docs/guide.md) explains the choices behind the numbers.
 
@@ -83,6 +94,7 @@ The same from a shell: `pyrocb clients`, `pyrocb fires`, `pyrocb fire-pft`, `pyr
 | `pyrocb.elevation` | ETOPO 2022 surface heights |
 | `pyrocb.analysis` | statistics, EOF, climate, ENSO, validation, flow analogues, FRP, fire growth |
 | `pyrocb.plotting` | maps, time series, interactive fire map |
+| `pyrocb.dashboard` | the fire map from the newest forecast, ready to publish |
 
 ## Settings
 

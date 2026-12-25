@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 
 import numpy as np
@@ -28,6 +29,7 @@ class RAVEClient(DetectionClient):
         self.variables = tuple(variables)
         self.columns = ("latitude", "longitude", *self.variables)
         self._months = {}
+        self._last_grid = (None, None)
 
     def _files(self, start, end):
         """``[(time, url)]`` with ``start <= time < end``; the newest version of each hour."""
@@ -46,21 +48,43 @@ class RAVEClient(DetectionClient):
 
     def _fields(self, start, end, bbox):
         """Yield ``(time, dataset)`` cropped to ``bbox``, with 2-D ``lat``/``lon`` variables."""
-        for time, url in self._files(start, end):
-            path = self.download(url, f"{time:%Y%m%d}")
+        files = self._files(start, end)
+        with ThreadPoolExecutor(6) as pool:
+            paths = list(pool.map(lambda f: self.download(f[1], f"{f[0]:%Y%m%d}"), files))
+        for (time, _), path in zip(files, paths):
             with xr.open_dataset(path) as ds:
-                ds = ds.rename({"grid_latt": "lat", "grid_lont": "lon"})
                 if "time" in ds.dims:
                     ds = ds.isel(time=0)
-                ds = ds.assign(lon=(ds.lon + 180) % 360 - 180)
-                part = clip_2d(ds, "lat", "lon", bbox)
-                if part is not None:
-                    yield time, part[["lat", "lon", *self.variables]].load()
+                window, coords = self._grid(ds, bbox)
+                if window is not None:
+                    yield time, ds[list(self.variables)].isel(window).load().assign(coords)
+
+    def _grid(self, ds, bbox):
+        """Where ``bbox`` lies in the grid, and the coordinates there. Every file repeats the same 16 million cells, so
+        they are only read again if the edges of the grid differ from those of the last file."""
+        ds = ds[["grid_latt", "grid_lont"]].rename({"grid_latt": "lat", "grid_lont": "lon"}).reset_coords()
+        edges = [ds[v][{d: k}].values.tobytes() for v in ("lat", "lon") for d in ds["lat"].dims for k in (0, -1)]
+        key = (tuple(ds.sizes.items()), tuple(edges), tuple(bbox))
+        if self._last_grid[0] != key:
+            whole = ds.assign(lon=(ds["lon"] + 180) % 360 - 180,
+                              **{f"_{d}": (d, np.arange(ds.sizes[d])) for d in ds["lat"].dims})
+            part = clip_2d(whole, "lat", "lon", bbox)
+            found = (None, None)
+            if part is not None:
+                part = part.load()
+                found = ({d: slice(int(part[f"_{d}"][0]), int(part[f"_{d}"][-1]) + 1) for d in ds["lat"].dims},
+                         {"lat": part["lat"], "lon": part["lon"]})
+            self._last_grid = (key, found)
+        return self._last_grid[1]
 
     def _rows(self, day, fires):
+        grid = matches = None
         for time, ds in self._fields(day, day + pd.Timedelta(days=1), bounds_of(fires)):
-            lat, lon = ds.lat.values.ravel(), ds.lon.values.ravel()
-            for fire, index in match_points(fires, lat, lon):
+            if grid is not self._last_grid:
+                grid = self._last_grid
+                lat, lon = ds.lat.values.ravel(), ds.lon.values.ravel()
+                matches = list(match_points(fires, lat, lon))
+            for fire, index in matches:
                 yield pd.DataFrame({"fire_name": fire.name, "fire_idx": fire.id, "time": time, "latitude": lat[index],
                                     "longitude": lon[index],
                                     **{v: ds[v].values.ravel()[index] for v in self.variables}})

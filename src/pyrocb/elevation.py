@@ -73,19 +73,21 @@ class ElevationGrid:
         tiles = _Tiles(path)
         return cls(tiles.lat, tiles.lon, tiles)
 
-    def __call__(self, lat, lon):
+    def __call__(self, lat, lon, outside=None):
         lat_a, lon_a = np.asarray(lat, float), np.asarray(lon, float)
         row = np.rint((lat_a - self.lat[0]) / self.dlat)
         col = np.rint((lon_a - self.lon[0]) / self.dlon)
         # half a cell of slack covers points on the outer edge of the grid
-        outside = (row < -1) | (row > len(self.lat)) | (col < -1) | (col > len(self.lon))
-        if np.any(outside):
-            raise ValueError(f"{int(np.sum(outside))} point(s) outside the elevation grid "
+        beyond = (row < -1) | (row > len(self.lat)) | (col < -1) | (col > len(self.lon))
+        if outside is None and np.any(beyond):
+            raise ValueError(f"{int(np.sum(beyond))} point(s) outside the elevation grid "
                              f"({self.lat.min():g}..{self.lat.max():g} N, {self.lon.min():g}..{self.lon.max():g} E); "
                              "set PYROCB_ELEVATION_FILE to a grid that covers them")
         row = np.clip(row, 0, len(self.lat) - 1).astype(np.int64)
         col = np.clip(col, 0, len(self.lon) - 1).astype(np.int64)
         values = self.elevation[row, col].astype(float)
+        if outside is not None:
+            values = np.where(beyond, outside, values)
         return float(values) if np.ndim(lat) == 0 and np.ndim(lon) == 0 else values
 
 
@@ -102,9 +104,12 @@ def _grid(path: str) -> ElevationGrid:
     return ElevationGrid.open(path)
 
 
-def get_elevation(lat, lon):
-    """Surface height (m above sea level) at points; scalars or arrays, longitude -180..180."""
-    return _grid(str(config.elevation_file() or etopo_path()))(lat, lon)
+def get_elevation(lat, lon, outside=None):
+    """Surface height (m above sea level) at points; scalars or arrays, longitude -180..180.
+
+    Points beyond the elevation grid are an error, or get the value ``outside`` if that is given.
+    """
+    return _grid(str(config.elevation_file() or etopo_path()))(lat, lon, outside)
 
 
 def save_subset(bbox, path, resolution: int = 30) -> Path:
