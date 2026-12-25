@@ -1,0 +1,74 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyrocb"
+description = "PyroCb Firepower Threshold (PFT) and fire-weather analysis: data access, parallel computation, statistics"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "src/pyrocb/_vendor/pyrometeopy/LICENSE"]
+authors = [{ name = "Jared Goldman" }, { name = "Laura Thapa" }, { name = "Pablo Saide" }]
+maintainers = [{ name = "Jared Goldman" }]
+keywords = ["pyrocumulonimbus", "wildfire", "fire weather", "PFT", "HDW", "ERA5"]
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Atmospheric Science",
+]
+dynamic = ["version"]
+dependencies = [
+    "metpy>=1.6",
+    "netCDF4",
+    "numba>=0.59",
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "pyproj",
+    "requests",
+    "scipy",
+    "shapely>=2.0",
+    "tqdm",
+    "xarray>=2023.12",
+]
+
+[project.optional-dependencies]
+models = ["cfgrib", "eccodes>=2.37"]          # GFS, FNL, NAM, RRFS (GRIB files)
+era5 = ["h5netcdf", "s3fs"]
+surface = ["cdsapi", "ecmwf-opendata", "herbie-data"]
+satellite = ["earthaccess", "geopandas", "h5netcdf", "rasterio", "rioxarray"]
+analysis = ["regionmask", "scikit-learn"]
+plot = ["cartopy", "folium", "matplotlib", "pillow"]
+all = ["pyrocb[models,era5,surface,satellite,analysis,plot]"]
+dev = ["pyrocb[models,era5,analysis,plot]", "build", "pytest", "ruff"]
+
+[project.urls]
+Repository = "https://github.com/JaredMGoldman/pyrocb"
+"Upstream (pyrometeopy)" = "https://github.com/firelab/pyrometeopy"
+
+[project.scripts]
+pyrocb = "pyrocb.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "pyrocb._version.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"pyrocb._vendor.pyrometeopy" = ["LICENSE", "NOTICE.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not network'"
+markers = ["network: downloads real data; run with -m network"]
+filterwarnings = ["ignore::RuntimeWarning"]
+
+[tool.ruff]
+line-length = 125
+src = ["src"]
+extend-exclude = ["src/pyrocb/_vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I"]
+ignore = ["B905"]
