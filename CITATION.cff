@@ -1,0 +1,55 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it together with the papers describing the methods.
+title: pyrocb
+version: 0.1.0
+type: software
+license: MIT
+repository-code: https://github.com/JaredMGoldman/pyrocb
+authors:
+  - family-names: Goldman
+    given-names: Jared
+  - family-names: Thapa
+    given-names: Laura
+  - family-names: Saide
+    given-names: Pablo
+references:
+  - type: software
+    title: pyrometeopy
+    authors:
+      - family-names: Leach
+        given-names: Ryan N.
+    repository-code: https://github.com/firelab/pyrometeopy
+    commit: e19732e
+    license: MIT
+    notes: A modified copy is included in src/pyrocb/_vendor/pyrometeopy.
+  - type: article
+    title: "Pyrocumulonimbus Firepower Threshold: Assessing the Atmospheric Potential for pyroCb"
+    authors:
+      - family-names: Tory
+        given-names: K. J.
+      - family-names: Kepert
+        given-names: J. D.
+    journal: Weather and Forecasting
+    year: 2021
+    volume: 36
+    issue: 2
+    start: 439
+    end: 456
+    doi: 10.1175/WAF-D-20-0027.1
+  - type: article
+    title: "The Hot-Dry-Windy Index: A New Fire Weather Index"
+    authors:
+      - family-names: Srock
+        given-names: A. F.
+      - family-names: Charney
+        given-names: J. J.
+      - family-names: Potter
+        given-names: B. E.
+      - family-names: Goodrick
+        given-names: S. L.
+    journal: Atmosphere
+    year: 2018
+    volume: 9
+    issue: 7
+    start: 279
+    doi: 10.3390/atmos9070279

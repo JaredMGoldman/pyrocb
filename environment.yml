@@ -1,35 +1,37 @@
 name: pyrocb
 channels:
   - conda-forge
-  - defaults
 dependencies:
   - python=3.12
-  - pytorch
-  - torchvision
-  - torchaudio
-  - xarray
-  - xeofs
-  - pandas
-  - numpy
-  - scikit-learn
-  - scipy
-  - matplotlib
-  - seaborn
-  - ipdb
-  - tqdm
-  - dask
-  - netcdf4
+  - cartopy
+  - cdsapi
+  - cfgrib
+  - earthaccess
+  - eccodes
+  - folium
+  - geopandas
   - h5netcdf
   - herbie-data
-  - bottleneck
-  - earthaccess
-  - zarr
-  - fsspec
-  - jupyter
-  - ipython
-  - openpyxl
+  - matplotlib
+  - metpy
+  - netcdf4
+  - numba
+  - numpy
+  - pandas
+  - pillow
   - pip
+  - pyproj
+  - pytest
+  - rasterio
+  - regionmask
+  - requests
+  - rioxarray
+  - s3fs
+  - scikit-learn
+  - scipy
+  - shapely
+  - tqdm
+  - xarray
   - pip:
-    - affine
-    - rasterio
-    - rioxarray
+      - ecmwf-opendata
+      - -e .
